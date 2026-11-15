@@ -102,6 +102,15 @@ Only one batch is active at a time. Step timing belongs to the firmware, so a ba
 After a motor item finishes, `completed` fires and then `post_delay`, so a subscriber can
 tell "motor done" from "waiting before the next step."
 
+## WiFi recovery
+
+The ESP32's built-in auto-reconnect does not always recover after the access point restarts,
+which used to leave the board running but offline until it was power-cycled. `loop()` calls
+`serviceNetworkWatchdog()`: after 60 s without WiFi it drops the connection and rejoins, retrying
+every minute, and it restarts OTA once WiFi is back. If WiFi and MQTT have not both been up for
+10 minutes it reboots, but only while no batch is active and the motor is idle, so a reboot
+cannot cut a dose short. A reboot shows as `uptime_sec` dropping back to near zero in the heartbeat.
+
 ## Secrets and config
 
 WiFi, MQTT and OTA credentials live in `include/secrets.h` (gitignored). Copy

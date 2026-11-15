@@ -824,7 +824,9 @@ static void shield_out_init_all() {
 
 
 static void connectToWifi() {
+  WiFi.persistent(false);        // rejoins would otherwise rewrite the saved credentials in flash each time
   WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true);
   WiFi.begin(ssid, password);
   Serial.printf("Connecting to WiFi SSID: %s", ssid);
   uint32_t start = millis();
@@ -1234,6 +1236,43 @@ static void ensureMqtt() {
   mqttConnectOnce();
 }
 
+// The built-in auto-reconnect does not always recover after the access point restarts, which left
+// the board running but offline until it was power-cycled. Rejoin by hand after a minute without
+// WiFi, and reboot if WiFi and MQTT have not both been up for ten minutes. A reboot only happens
+// while idle, so it can never cut a dose short.
+static const unsigned long WIFI_REJOIN_EVERY_MS = 60000;
+static const unsigned long NET_REBOOT_AFTER_MS  = 600000;
+
+static void serviceNetworkWatchdog() {
+  static unsigned long lastOkMs     = 0;   // last time WiFi and MQTT were both up
+  static unsigned long lastRejoinMs = 0;
+  static bool          wifiWasDown  = false;
+  unsigned long now = millis();
+
+  if (WiFi.status() == WL_CONNECTED) {
+    if (wifiWasDown) {
+      wifiWasDown = false;
+      ArduinoOTA.end();            // restart OTA and its mDNS name on the new connection
+      setupOTA();
+    }
+    if (mqttClient.connected()) lastOkMs = now;
+  } else if (!wifiWasDown) {
+    wifiWasDown  = true;
+    lastRejoinMs = now;
+  } else if (now - lastRejoinMs >= WIFI_REJOIN_EVERY_MS) {
+    lastRejoinMs = now;
+    Serial.println("[WiFi] still down, rejoining");
+    WiFi.disconnect();
+    WiFi.begin(ssid, password);
+  }
+
+  if (now - lastOkMs >= NET_REBOOT_AFTER_MS && !activeBatch.active && !activeJob.busy) {
+    Serial.println("[WiFi] offline too long, rebooting");
+    delay(100);
+    ESP.restart();
+  }
+}
+
 // ---- ARDUINO LIFECYCLE ----
 void setup() {
   Serial.begin(115200);
@@ -1278,6 +1317,7 @@ static const unsigned long HEARTBEAT_INTERVAL_MS = 30000;
 
 void loop() {
   serviceMotorScheduler();
+  serviceNetworkWatchdog();
 
   // Service post-step mixing delay between batch items
   if (activeBatch.active && activeBatch.waitingPostDelay) {

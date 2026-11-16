@@ -1086,6 +1086,34 @@ static void handleRaw(const JsonDocument& doc, const String& requestId, JsonDocu
   }
 }
 
+// Volume delivered by a job that is being cut short. The pump's own reply to X is
+// authoritative; without one, scale the request by how much of the timer has elapsed.
+static DoseMeta stoppedDoseMeta(const ActiveMotorJob& job, const String& stopReply) {
+  DoseMeta dose;
+  float reqMl = parseDoseMl(job.cmd);
+  float repMl = parseDoneResponse(stopReply);
+  if (reqMl >= 0) dose.requestedMl = reqMl;
+  if (repMl >= 0) {
+    dose.reportedMl = repMl;
+    dose.resultSource = "pump_reported";
+  } else if (reqMl >= 0 && job.pump != nullptr) {
+    float fraction = 0.0f;
+    if (job.state == JOB_FINITE_RUNNING) {
+      float total = (float)estimateDoseSeconds(*job.pump, job.cmd);
+      long remainingMs = (long)(job.expectedDoneAt - millis());
+      if (remainingMs < 0) remainingMs = 0;
+      fraction = 1.0f - (remainingMs / 1000.0f) / total;
+      if (fraction < 0.0f) fraction = 0.0f;
+      if (fraction > 1.0f) fraction = 1.0f;
+    }
+    dose.estimatedMl = reqMl * fraction;
+    dose.resultSource = "estimated";
+  } else {
+    dose.resultSource = "unknown";
+  }
+  return dose;
+}
+
 // type "batch_abort": stop the running motor and end the active batch.
 static void handleBatchAbort(const String& requestId, JsonDocument& resp) {
   if (!activeBatch.active) {
@@ -1100,7 +1128,10 @@ static void handleBatchAbort(const String& requestId, JsonDocument& resp) {
   activeBatch.waitingPostDelay = false;
   // Stop the running motor immediately
   if (activeJob.busy && activeJob.pump) {
-    pumpQuery(*activeJob.pump, "X", 150);
+    CommandResult stopResp = pumpQuery(*activeJob.pump, "X", 150);
+    pumpPowerSet(*activeJob.pump, false);
+    publishPumpEvent(activeJob.pumpId, activeJob.requestId, "completed", -1, "",
+                     stoppedDoseMeta(activeJob, stopResp.raw));
     clearActiveJob(false, false);
   }
   publishBatchEvent(abortedBatchId, "aborted", (int)abortedAt, "abort_requested");

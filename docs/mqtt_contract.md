@@ -223,6 +223,12 @@ Stops the running motor with `X`, ends the batch and publishes a `batch_event` w
 `result` is `{"batch_request_id": "...", "aborted_at": 1}`, or `ok: false` with
 `error: "no_active_batch"`.
 
+If a motor was running, it also publishes a `pump_event` with `state: "completed"` for that
+job, with the volume delivered before the stop. The amount is `reported_ml` with
+`result_source: "pump_reported"` when the pump answered `X` with `*DONE,<mL>`, otherwise
+`estimated_ml` scaled by how much of the timer had elapsed, with `result_source: "estimated"`.
+This event is published before the `batch_event`.
+
 ---
 
 ## `scan` and `rename_pump`

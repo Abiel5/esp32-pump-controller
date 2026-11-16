@@ -102,6 +102,11 @@ Only one batch is active at a time. Step timing belongs to the firmware, so a ba
 After a motor item finishes, `completed` fires and then `post_delay`, so a subscriber can
 tell "motor done" from "waiting before the next step."
 
+A `batch_abort` that interrupts a running motor stops the pump, switches its PROFET channel
+off, and publishes a `pump_event` `completed` with the volume delivered so far (see
+`stoppedDoseMeta()`), so a consumer tracking dispensed volume is not left with the full
+requested amount.
+
 ## WiFi recovery
 
 The ESP32's built-in auto-reconnect does not always recover after the access point restarts,

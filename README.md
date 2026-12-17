@@ -101,8 +101,8 @@ Batch (up to 16 items, executed in order, `post_delay_ms` is a mixing wait after
 Test from the Pi:
 
 ```bash
-mosquitto_sub -h 10.0.0.232 -u mqttclient -P '<pass>' -t 'esp32/pump/resp' -v
-mosquitto_pub -h 10.0.0.232 -u mqttclient -P '<pass>' -t 'esp32/pump/cmd' \
+mosquitto_sub -h 10.0.0.232 -u admin -P '<pass>' -t 'esp32/pump/resp' -v
+mosquitto_pub -h 10.0.0.232 -u growui -P '<pass>' -t 'esp32/pump/cmd' \
   -m '{"v":1,"type":"raw","pump_id":"calmag","cmd":"i","wait_ms":300,"request_id":"test-1"}'
 ```
 
